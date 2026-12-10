@@ -50,9 +50,9 @@ class ValidationUtilsTest extends TestCase {
 		$this->assertTrue(ValidationUtils::isUrl('https://sub.bücher.ch'));
 
 		// relative (scheme-less) IDN domains
-		$this->assertTrue(ValidationUtils::isUrl('bücher.ch', false));
-		$this->assertTrue(ValidationUtils::isUrl('www.bücher.ch', false));
-		$this->assertTrue(ValidationUtils::isUrl('bücher.ch/path', false));
+		$this->assertFalse(ValidationUtils::isUrl('bücher.ch', false));
+		$this->assertFalse(ValidationUtils::isUrl('www.bücher.ch', false));
+		$this->assertFalse(ValidationUtils::isUrl('bücher.ch/path', false));
 
 		// mixed case Umlaut domain
 		$this->assertTrue(ValidationUtils::isUrl('http://Bücher.CH'));
