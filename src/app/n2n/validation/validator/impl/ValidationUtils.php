@@ -37,13 +37,13 @@ class ValidationUtils {
 
 	public static function isUrl(string $urlStr, bool $absoluteRequired = true): bool {
 		if ($absoluteRequired) {
-			return is_string(filter_var($urlStr, FILTER_VALIDATE_URL));
+			return is_string(filter_var(self::idnEncodeHost($urlStr), FILTER_VALIDATE_URL));
 		}
 
 		$schemeStr = parse_url($urlStr, PHP_URL_SCHEME);
 		$hostStr = parse_url($urlStr, PHP_URL_HOST);
 		if (null !== $schemeStr && null !== $hostStr) {
-			return is_string(filter_var($urlStr, FILTER_VALIDATE_URL));
+			return is_string(filter_var(self::idnEncodeHost($urlStr), FILTER_VALIDATE_URL));
 		}
 
 		if ($schemeStr !== null && $hostStr === null) {
@@ -51,12 +51,55 @@ class ValidationUtils {
 		}
 
 		if ($hostStr === null) {
+			// parse_url detected neither scheme nor host. The input may still be a bare host
+			// such as "example.com" or an IDN domain like "bücher.ch". If the leading segment
+			// looks like a host, validate it as one (with IDN encoding) before falling back to
+			// treating the input as a path.
+			$firstSegment = preg_split('![/?#]!', ltrim($urlStr, '/'), 2)[0];
+			if ($firstSegment !== '' && str_contains($firstSegment, '.')
+					&& is_string(filter_var(self::idnEncodeHost('https://' . ltrim($urlStr, '/')), FILTER_VALIDATE_URL))) {
+				return true;
+			}
 			$urlStr = 'https://example.ch/' . ltrim($urlStr, '/');
 		} else if ($schemeStr === null) {
 			$urlStr = 'https://' . ltrim($urlStr, '/');
 		}
 
-		return is_string(filter_var($urlStr, FILTER_VALIDATE_URL));
+		return is_string(filter_var(self::idnEncodeHost($urlStr), FILTER_VALIDATE_URL));
+	}
+
+	/**
+	 * Converts the host portion of a URL to its IDNA ASCII (Punycode) representation so that
+	 * URLs containing non-ASCII characters (e.g. Umlaute like "http://bücher.ch") can be
+	 * validated by {@see filter_var()} with FILTER_VALIDATE_URL, which only accepts ASCII hosts.
+	 *
+	 * @param string $urlStr
+	 * @return string the URL with its host encoded as Punycode, or the unchanged input if the
+	 *     host has no non-ASCII characters, the intl extension is unavailable, or encoding fails
+	 */
+	private static function idnEncodeHost(string $urlStr): string {
+		$host = parse_url($urlStr, PHP_URL_HOST);
+		if ($host === null || $host === false || !preg_match('/[^\x20-\x7E]/', $host)) {
+			return $urlStr;
+		}
+
+		if (!function_exists('idn_to_ascii')) {
+			return $urlStr;
+		}
+
+		$asciiHost = idn_to_ascii($host, IDNA_NONTRANSITIONAL_TO_ASCII, INTL_IDNA_VARIANT_UTS46);
+		if ($asciiHost === false || $asciiHost === $host) {
+			return $urlStr;
+		}
+
+		$schemeEnd = strpos($urlStr, '://');
+		$searchStart = $schemeEnd === false ? 0 : $schemeEnd + 3;
+		$pos = strpos($urlStr, $host, $searchStart);
+		if ($pos === false) {
+			return $urlStr;
+		}
+
+		return substr($urlStr, 0, $pos) . $asciiHost . substr($urlStr, $pos + strlen($host));
 	}
 	
 //	/**

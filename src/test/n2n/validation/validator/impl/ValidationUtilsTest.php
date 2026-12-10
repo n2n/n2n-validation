@@ -37,6 +37,36 @@ class ValidationUtilsTest extends TestCase {
 		$this->assertTrue(ValidationUtils::isUrl('xn--nxasmq6b.com', false));
 	}
 
+	public function testIsUrlUmlautDomains() {
+		// absolute URLs with non-ASCII (Umlaut) hosts should be valid via IDNA/Punycode encoding
+		$this->assertTrue(ValidationUtils::isUrl('http://bücher.ch'));
+		$this->assertTrue(ValidationUtils::isUrl('https://bücher.ch'));
+		$this->assertTrue(ValidationUtils::isUrl('https://bücher.ch/path'));
+		$this->assertTrue(ValidationUtils::isUrl('https://bücher.ch/path?query=value'));
+		$this->assertTrue(ValidationUtils::isUrl('https://bücher.ch/path#fragment'));
+		$this->assertTrue(ValidationUtils::isUrl('http://bücher.ch:8080'));
+		$this->assertTrue(ValidationUtils::isUrl('https://user:pass@bücher.ch'));
+		$this->assertTrue(ValidationUtils::isUrl('http://müller.example.com'));
+		$this->assertTrue(ValidationUtils::isUrl('https://sub.bücher.ch'));
+
+		// relative (scheme-less) IDN domains
+		$this->assertTrue(ValidationUtils::isUrl('bücher.ch', false));
+		$this->assertTrue(ValidationUtils::isUrl('www.bücher.ch', false));
+		$this->assertTrue(ValidationUtils::isUrl('bücher.ch/path', false));
+
+		// mixed case Umlaut domain
+		$this->assertTrue(ValidationUtils::isUrl('http://Bücher.CH'));
+
+		// punycode (already ASCII) still works
+		$this->assertTrue(ValidationUtils::isUrl('http://xn--bcher-kva.ch'));
+	}
+
+	public function testIsUrlInvalidUmlautUrls() {
+		// spaces in an Umlaut host are still invalid
+		$this->assertFalse(ValidationUtils::isUrl('http://bü cher.ch'));
+		$this->assertFalse(ValidationUtils::isUrl('http://-bücher.ch'));
+	}
+
 	public function testIsUrlInvalid() {
 		$this->assertFalse(ValidationUtils::isUrl(''));
 		$this->assertFalse(ValidationUtils::isUrl('   '));
